@@ -1,0 +1,20 @@
+{
+  "model_name": "LogisticRegression",
+  "model_version": "v1",
+  "decision_threshold": 0.5,
+  "selected_feature_count": 359,
+  "high_missing_columns_removed": 8,
+  "train_development_samples": 1253,
+  "holdout_samples": 314,
+  "holdout_fail_count": 17,
+  "holdout_accuracy": 0.8057324840764332,
+  "holdout_precision": 0.10714285714285714,
+  "holdout_recall": 0.35294117647058826,
+  "holdout_f1": 0.1643835616438356,
+  "holdout_roc_auc": 0.6848880966528026,
+  "holdout_inspection_rate": 0.17834394904458598,
+  "true_positive": 6,
+  "false_negative": 11,
+  "false_positive": 50,
+  "true_negative": 247
+}
