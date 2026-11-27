@@ -1,8 +1,7 @@
 import json
-
+import numpy as np
 import joblib
 import pandas as pd
-
 from src.config import (
     MODEL_PATH,
     MODEL_COLUMNS_PATH,
@@ -103,6 +102,112 @@ def predict_single_sample(
         "prediction_label": prediction_label,
     }
 
+def predict_batch(
+    raw_samples_df,
+    fitted_pipeline,
+    kept_columns,
+    metadata,
+):
+    if not isinstance(
+        raw_samples_df,
+        pd.DataFrame,
+    ):
+        raise TypeError(
+            "raw_samples_df must be a pandas DataFrame"
+        )
+    if raw_samples_df.empty:
+        raise ValueError(
+            "raw_samples_df must not be empty"
+        )
+    kept_columns = [
+        int(column)
+        for column in kept_columns
+    ]
+    missing_columns = [
+        column
+        for column in kept_columns
+        if column not in raw_samples_df.columns
+    ]
+    if missing_columns:
+        raise ValueError(
+            "raw_samples_df is missing required columns: "
+            f"{missing_columns}"
+        )
+    model_input_df = (
+        raw_samples_df
+        .loc[:, kept_columns]
+        .copy()
+    )
+    if "model" not in fitted_pipeline.named_steps:
+        raise ValueError(
+            "fitted_pipeline must contain a model step"
+        )
+    model_classes = (
+        fitted_pipeline
+        .named_steps["model"]
+        .classes_
+    )
+    fail_class_positions = [
+        index
+        for index, class_value in enumerate(
+            model_classes
+        )
+        if class_value == 1
+    ]
+    if len(fail_class_positions) != 1:
+        raise ValueError(
+            "fitted model must contain "
+            "exactly one FAIL class 1"
+        )
+    fail_class_index = (
+        fail_class_positions[0]
+    )
+    failure_probabilities = (
+        fitted_pipeline
+        .predict_proba(model_input_df)[
+            :,
+            fail_class_index,
+        ]
+    )
+    if "decision_threshold" not in metadata:
+        raise ValueError(
+            "metadata must contain "
+            "decision_threshold"
+        )
+    decision_threshold = float(
+        metadata["decision_threshold"]
+    )
+    if not 0 <= decision_threshold <= 1:
+        raise ValueError(
+            "decision_threshold must be "
+            "between 0 and 1"
+        )
+    predictions = (
+        failure_probabilities
+        >= decision_threshold
+    ).astype(int)
+    prediction_labels = np.where(
+        predictions == 1,
+        "FAIL",
+        "PASS",
+    )
+    result_df = pd.DataFrame(
+        {
+            "failure_probability": (
+                failure_probabilities
+            ),
+            "decision_threshold": (
+                decision_threshold
+            ),
+            "prediction": predictions,
+            "prediction_label": (
+                prediction_labels
+            ),
+        },
+        index=raw_samples_df.index,
+    )
+    return result_df
+
 if __name__ == "__main__":
     from src.data_loader import (
         load_secom_measurements,
@@ -124,6 +229,17 @@ if __name__ == "__main__":
         kept_columns=kept_columns,
         metadata=metadata,
     )
+    batch_samples_df = (
+        measurements_df
+        .iloc[:10]
+        .copy()
+    )
+    batch_result_df = predict_batch(
+        raw_samples_df=batch_samples_df,
+        fitted_pipeline=fitted_pipeline,
+        kept_columns=kept_columns,
+        metadata=metadata,
+    )
     print(
         "Pipeline type:",
         type(fitted_pipeline),
@@ -137,3 +253,9 @@ if __name__ == "__main__":
         metadata["decision_threshold"],
     )
     print(result)
+    print("\nBatch inference result:")
+    print(batch_result_df)
+    print(
+        "\nPredicted FAIL count:",
+        batch_result_df["prediction"].sum(),
+    )

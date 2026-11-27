@@ -140,17 +140,232 @@ false-alarm increases without consistent recall gains.
 ## Project Structure
 
 ```text
-secom_project/
+secom-manufacturing-failure-prediction/
 ├── artifacts/
 │   └── model/
 ├── data/
 │   ├── raw/
 │   ├── interim/
-│   └── processed/
+│   ├── processed/
+│   └── sample/
 ├── notebooks/
 ├── results/
 ├── src/
 ├── tests/
 ├── pyproject.toml
+├── run_validation.ps1
 ├── README.md
 └── requirements.txt
+```
+
+Key source modules:
+
+- `src/data_loader.py`: loads raw measurements and labels
+- `src/data_split.py`: creates the stable time-ordered split
+- `src/preprocessing.py`: handles feature filtering and builds the model pipeline
+- `src/evaluation.py`: calculates classification and business metrics
+- `src/inference.py`: supports single-sample and in-memory batch inference
+- `src/batch_inference.py`: runs CSV-based batch inference
+
+## Installation
+
+Create and activate a Python virtual environment:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+Install dependencies:
+
+```powershell
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+## Run Automated Tests
+
+From the project root:
+
+```powershell
+python -m pytest -v
+```
+
+Expected result:
+
+```text
+10 passed
+```
+
+The tests cover:
+
+- Time ordering and feature-target alignment
+- Training-only high-missing feature selection
+- Missing-threshold boundary behavior
+- Classification metric calculation
+- Single-sample inference validation
+- Vectorized batch inference
+- CSV schema restoration and output generation
+
+## Windows Validation Workflow
+
+The project includes a PowerShell validation workflow that runs:
+
+1. The complete automated test suite
+2. Single-sample inference
+3. In-memory batch inference
+4. CSV-based batch inference
+5. Output-file validation
+
+Run from the project root:
+
+```powershell
+powershell.exe `
+    -NoProfile `
+    -ExecutionPolicy Bypass `
+    -File .\run_validation.ps1
+```
+
+Expected result:
+
+```text
+10 tests passed
+Input samples: 10
+Predicted failures: 3
+Inspection rate: 30.00%
+Validation workflow completed successfully.
+```
+
+The script returns exit code `0` only when all validation steps succeed.
+
+## Single-Sample Inference
+
+```python
+from src.data_loader import load_secom_measurements
+from src.inference import (
+    load_model_artifacts,
+    predict_single_sample,
+)
+
+measurements_df = load_secom_measurements()
+raw_sample_df = measurements_df.iloc[[0]].copy()
+
+fitted_pipeline, kept_columns, metadata = (
+    load_model_artifacts()
+)
+
+result = predict_single_sample(
+    raw_sample_df=raw_sample_df,
+    fitted_pipeline=fitted_pipeline,
+    kept_columns=kept_columns,
+    metadata=metadata,
+)
+
+print(result)
+```
+
+Example output:
+
+```python
+{
+    "failure_probability": 0.000115,
+    "decision_threshold": 0.5,
+    "prediction": 0,
+    "prediction_label": "PASS",
+}
+```
+
+## Batch Inference
+
+A public ten-row SECOM sample is included at:
+
+```text
+data/sample/batch_input_10.csv
+```
+
+Run CSV-based batch inference:
+
+```powershell
+python -m src.batch_inference `
+    --input data/sample/batch_input_10.csv `
+    --output results/batch_predictions_10.csv
+```
+
+Expected summary:
+
+```text
+Input samples: 10
+Predicted failures: 3
+Inspection rate: 30.00%
+```
+
+The output CSV includes:
+
+- `source_index`
+- `failure_probability`
+- `decision_threshold`
+- `prediction`
+- `prediction_label`
+
+Generated batch outputs and runtime logs are excluded from Git.
+
+## Model Artifacts
+
+The final model artifacts are stored under:
+
+```text
+artifacts/model/
+```
+
+Files:
+
+- `secom_logistic_pipeline_v1.joblib`
+- `secom_logistic_pipeline_v1_columns.json`
+- `secom_logistic_pipeline_v1_metadata.json`
+
+The serialized pipeline contains:
+
+```text
+Median imputation
+→ variance filtering
+→ standard scaling
+→ Logistic Regression
+```
+
+The column artifact preserves the required raw feature schema and order.
+The metadata artifact stores the decision threshold, model version, and
+final holdout metrics.
+
+The serialized pipeline was reloaded and verified to reproduce the same
+failure probabilities and predictions.
+
+## Limitations
+
+- The dataset contains only 104 FAIL samples.
+- Validation and holdout metrics are sensitive to a small number of
+  minority-class outcomes.
+- The process features are anonymized, limiting domain-based feature
+  engineering.
+- Temporal class-distribution changes were observed.
+- Final failure recall remains too low for autonomous production use.
+- The model should not replace an existing manufacturing quality gate.
+- Probability calibration and walk-forward evaluation were not included
+  in version 1.
+- Linux and Docker runtime validation are not included in version 1.
+
+## Future Work
+
+- Walk-forward temporal evaluation
+- Probability calibration
+- Cost-sensitive threshold selection
+- Drift monitoring
+- Batch-processing performance measurement
+- Linux runtime validation in an approved environment
+- Docker packaging in an approved environment
+- API-based inference service
+
+## Data Source
+
+The project uses the public SECOM dataset from the UCI Machine Learning
+Repository. No company production data, credentials, or internal source
+code are included in this repository.
