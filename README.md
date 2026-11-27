@@ -20,7 +20,7 @@ replacement for an existing manufacturing quality gate.
 
 ## Dataset
 
-Source: UCI Machine Learning Repository, SECOM dataset.
+Source: [UCI Machine Learning Repository - SECOM Dataset](https://archive.ics.uci.edu/dataset/179/secom)
 
 The raw dataset contains:
 
@@ -157,6 +157,27 @@ secom-manufacturing-failure-prediction/
 ├── README.md
 └── requirements.txt
 ```
+## Notebook Status
+
+The notebooks document both the exploratory process and the corrected
+final workflow.
+
+- `01_data_audit.ipynb`: raw-data quality and class-distribution audit
+- `02_feature_selection.ipynb`: exploratory missing-value and variance analysis
+- `03_modeling_baseline.ipynb`: exploratory Logistic Regression baseline
+- `04_logistic_regression_v2.ipynb`: exploratory scaling experiment
+- `05_decision_tree_baseline.ipynb`: exploratory Decision Tree experiment
+- `06_leakage_safe_baselines.ipynb`: corrected leakage-safe baseline comparison
+- `07_random_forest_baseline.ipynb`: Random Forest and overfitting analysis
+- `08_final_holdout_evaluation.ipynb`: final model selection, holdout
+  evaluation, and artifact serialization
+
+Notebooks 03–05 are retained to document the experimentation history.
+Their metrics are not reported as final results because preprocessing
+was initially performed before the final time split.
+
+The authoritative workflow begins in notebook 06 and is implemented in
+the reusable modules under `src/`.
 
 Key source modules:
 
@@ -229,13 +250,15 @@ powershell.exe `
 Expected result:
 
 ```text
-10 tests passed
+10 passed
 Input samples: 10
 Predicted failures: 3
 Inspection rate: 30.00%
 Validation workflow completed successfully.
 ```
-
+```markdown
+Only execute repository scripts after reviewing their contents and in accordance with the security policies of the target environment.
+```
 The script returns exit code `0` only when all validation steps succeed.
 
 ## Single-Sample Inference
@@ -366,6 +389,8 @@ failure probabilities and predictions.
 
 ## Data Source
 
-The project uses the public SECOM dataset from the UCI Machine Learning
-Repository. No company production data, credentials, or internal source
-code are included in this repository.
+The project uses the public
+[UCI SECOM dataset](https://archive.ics.uci.edu/dataset/179/secom).
+
+No company production data, credentials, internal source code, or
+confidential information are included in this repository.
