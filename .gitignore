@@ -14,3 +14,4 @@ results/figures/
 data/interim/*.csv
 logs/
 results/batch_predictions_*.csv
+results/batch_summary.json
