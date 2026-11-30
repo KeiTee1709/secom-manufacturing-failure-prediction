@@ -215,7 +215,7 @@ python -m pytest -v
 Expected result:
 
 ```text
-10 passed
+16 passed
 ```
 
 The tests cover:
@@ -227,6 +227,9 @@ The tests cover:
 - Single-sample inference validation
 - Vectorized batch inference
 - CSV schema restoration and output generation
+- Monitoring-summary calculations
+- Probability and binary-prediction validation
+- Monitoring JSON generation and contract validation
 
 ## Windows Validation Workflow
 
@@ -250,10 +253,11 @@ powershell.exe `
 Expected result:
 
 ```text
-10 passed
+16 passed
 Input samples: 10
 Predicted failures: 3
 Inspection rate: 30.00%
+Monitoring summary validation passed.
 Validation workflow completed successfully.
 ```
 ```markdown
@@ -331,6 +335,55 @@ The output CSV includes:
 - `prediction_label`
 
 Generated batch outputs and runtime logs are excluded from Git.
+
+## Batch Monitoring Summary
+
+CSV batch inference also produces an operational monitoring summary in
+JSON format.
+
+Run:
+
+```powershell
+python -m src.batch_inference `
+    --input data/sample/batch_input_10.csv `
+    --output results/batch_predictions_10.csv `
+    --summary-output results/batch_summary.json `
+    --batch-id sample_batch_001
+```
+
+Example monitoring summary:
+
+```json
+{
+  "batch_id": "sample_batch_001",
+  "model_version": "v1",
+  "input_samples": 10,
+  "predicted_failures": 3,
+  "inspection_rate": 0.3,
+  "mean_failure_probability": 0.3316,
+  "p95_failure_probability": 0.9376,
+  "runtime_seconds": 2.0018,
+  "status": "success"
+}
+```
+
+The summary provides operational and prediction-level monitoring:
+
+- `input_samples`: number of input rows processed
+- `predicted_failures`: samples sent to additional inspection
+- `inspection_rate`: proportion of samples predicted as FAIL
+- `mean_failure_probability`: average predicted risk in the batch
+- `p95_failure_probability`: upper-tail predicted risk
+- `runtime_seconds`: end-to-end batch-processing time
+- `status`: batch-processing status
+
+This summary does not calculate Recall, Precision, or F1 because
+ground-truth labels are not available during inference. Those metrics
+must be calculated later when verified production labels become
+available.
+
+The monitoring summary is validated by the PowerShell workflow before
+the workflow returns exit code `0`.
 
 ## Model Artifacts
 
