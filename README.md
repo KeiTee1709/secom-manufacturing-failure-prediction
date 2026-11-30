@@ -149,9 +149,15 @@ secom-manufacturing-failure-prediction/
 │   ├── processed/
 │   └── sample/
 ├── notebooks/
+│   └── 09_drift_analysis.ipynb
 ├── results/
+│   └── drift_report.csv
 ├── src/
+│   ├── monitoring.py
+│   └── drift.py
 ├── tests/
+│   ├── test_monitoring.py
+│   └── test_drift.py
 ├── pyproject.toml
 ├── run_validation.ps1
 ├── README.md
@@ -171,6 +177,8 @@ final workflow.
 - `07_random_forest_baseline.ipynb`: Random Forest and overfitting analysis
 - `08_final_holdout_evaluation.ipynb`: final model selection, holdout
   evaluation, and artifact serialization
+- `09_drift_analysis.ipynb`: retrospective PSI analysis comparing the
+  80% development period with the final 20% holdout period
 
 Notebooks 03–05 are retained to document the experimentation history.
 Their metrics are not reported as final results because preprocessing
@@ -187,6 +195,9 @@ Key source modules:
 - `src/evaluation.py`: calculates classification and business metrics
 - `src/inference.py`: supports single-sample and in-memory batch inference
 - `src/batch_inference.py`: runs CSV-based batch inference
+- `src/monitoring.py`: generates operational and prediction-level batch summaries
+- `src/drift.py`: calculates feature-level PSI, classifies drift severity,
+  and generates multi-feature drift reports
 
 ## Installation
 
@@ -215,10 +226,10 @@ python -m pytest -v
 Expected result:
 
 ```text
-16 passed
+33 passed
 ```
 
-The tests cover:
+The test suite covers:
 
 - Time ordering and feature-target alignment
 - Training-only high-missing feature selection
@@ -230,6 +241,11 @@ The tests cover:
 - Monitoring-summary calculations
 - Probability and binary-prediction validation
 - Monitoring JSON generation and contract validation
+- PSI drift-level boundary classification
+- Feature-level PSI calculation
+- Missing-rate drift reporting
+- Constant-feature and out-of-range handling
+- Multi-feature drift-report generation
 
 ## Windows Validation Workflow
 
@@ -253,16 +269,17 @@ powershell.exe `
 Expected result:
 
 ```text
-16 passed
+33 passed
 Input samples: 10
 Predicted failures: 3
 Inspection rate: 30.00%
 Monitoring summary validation passed.
 Validation workflow completed successfully.
 ```
-```markdown
-Only execute repository scripts after reviewing their contents and in accordance with the security policies of the target environment.
-```
+> **Security note:** Only execute repository scripts after reviewing
+> their contents and in accordance with the security policies of the
+> target environment.
+
 The script returns exit code `0` only when all validation steps succeed.
 
 ## Single-Sample Inference
@@ -315,7 +332,9 @@ Run CSV-based batch inference:
 ```powershell
 python -m src.batch_inference `
     --input data/sample/batch_input_10.csv `
-    --output results/batch_predictions_10.csv
+    --output results/batch_predictions_10.csv `
+    --summary-output results/batch_summary.json `
+    --batch-id sample_batch_001
 ```
 
 Expected summary:
@@ -341,14 +360,10 @@ Generated batch outputs and runtime logs are excluded from Git.
 CSV batch inference also produces an operational monitoring summary in
 JSON format.
 
-Run:
+The same batch-inference command also creates:
 
-```powershell
-python -m src.batch_inference `
-    --input data/sample/batch_input_10.csv `
-    --output results/batch_predictions_10.csv `
-    --summary-output results/batch_summary.json `
-    --batch-id sample_batch_001
+```text
+results/batch_summary.json
 ```
 
 Example monitoring summary:
@@ -374,7 +389,7 @@ The summary provides operational and prediction-level monitoring:
 - `inspection_rate`: proportion of samples predicted as FAIL
 - `mean_failure_probability`: average predicted risk in the batch
 - `p95_failure_probability`: upper-tail predicted risk
-- `runtime_seconds`: end-to-end batch-processing time
+- `runtime_seconds`: runtime is environment-dependent and will vary between executions.
 - `status`: batch-processing status
 
 This summary does not calculate Recall, Precision, or F1 because
@@ -415,6 +430,49 @@ final holdout metrics.
 The serialized pipeline was reloaded and verified to reproduce the same
 failure probabilities and predictions.
 
+## Retrospective Data Drift Analysis
+
+A retrospective PSI analysis compared the 80% development period
+containing 1,253 samples with the final 20% holdout period containing
+314 samples. The analysis covered the 582 retained raw model features.
+
+| Drift level | Features | Percentage |
+|---|---:|---:|
+| Low | 203 | 34.9% |
+| Warning | 120 | 20.6% |
+| High | 259 | 44.5% |
+The version 1 drift-screening policy uses:
+
+- 10 quantile-based bins learned only from the development reference period
+- The same reference bin edges applied to the holdout period
+- Infinite outer boundaries to retain current values outside the reference range
+- `epsilon = 1e-6` to stabilize zero-proportion bins
+- PSI below `0.10`: low
+- PSI from `0.10` through `0.25`: warning
+- PSI above `0.25`: high
+
+These thresholds are investigation heuristics, not universal
+manufacturing limits.
+
+The analysis detected substantial temporal input-distribution
+differences. High-PSI features were not homogeneous: some showed large
+missing-rate changes, while others showed changes in central tendency,
+spread, range, or quantile-bin proportions.
+
+PSI is used only as a screening and investigation metric. It does not
+independently prove model-performance degradation, identify root cause,
+or trigger automatic retraining.
+
+The holdout period was used only for retrospective analysis after final
+model evaluation. Drift results were not used to modify the model,
+preprocessing pipeline, or decision threshold.
+
+The complete feature-level report is available at:
+
+```text
+results/drift_report.csv
+```
+
 ## Limitations
 
 - The dataset contains only 104 FAIL samples.
@@ -434,7 +492,9 @@ failure probabilities and predictions.
 - Walk-forward temporal evaluation
 - Probability calibration
 - Cost-sensitive threshold selection
-- Drift monitoring
+- Production-window drift monitoring with persisted reference distributions
+- Prediction-drift alerting across multiple batches
+- Delayed-label performance monitoring
 - Batch-processing performance measurement
 - Linux runtime validation in an approved environment
 - Docker packaging in an approved environment
