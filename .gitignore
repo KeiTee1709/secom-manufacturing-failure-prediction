@@ -15,3 +15,7 @@ data/interim/*.csv
 logs/
 results/batch_predictions_*.csv
 results/batch_summary.json
+artifacts/drift/*.csv
+data/sample/secom_holdout_314.csv
+results/drift_report_cli.csv
+results/drift_summary.json

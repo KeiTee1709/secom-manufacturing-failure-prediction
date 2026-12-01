@@ -226,7 +226,7 @@ python -m pytest -v
 Expected result:
 
 ```text
-33 passed
+45 passed
 ```
 
 The test suite covers:
@@ -246,6 +246,12 @@ The test suite covers:
 - Missing-rate drift reporting
 - Constant-feature and out-of-range handling
 - Multi-feature drift-report generation
+- Reference-artifact input validation
+- Reference CSV and metadata generation
+- SHA-256 integrity verification
+- Model-version and feature-order verification
+- End-to-end drift-analysis output generation
+- Current-window schema mismatch rejection
 
 ## Windows Validation Workflow
 
@@ -269,7 +275,7 @@ powershell.exe `
 Expected result:
 
 ```text
-33 passed
+45 passed
 Input samples: 10
 Predicted failures: 3
 Inspection rate: 30.00%
@@ -438,11 +444,11 @@ containing 1,253 samples with the final 20% holdout period containing
 
 | Drift level | Features | Percentage |
 |---|---:|---:|
-| Low | 203 | 34.9% |
-| Warning | 120 | 20.6% |
-| High | 259 | 44.5% |
-The version 1 drift-screening policy uses:
+| Low | 218 | 37.5% |
+| Warning | 142 | 24.4% |
+| High | 222 | 38.1% |
 
+The version 1 drift-screening policy uses:
 - 10 quantile-based bins learned only from the development reference period
 - The same reference bin edges applied to the holdout period
 - Infinite outer boundaries to retain current values outside the reference range
@@ -450,6 +456,12 @@ The version 1 drift-screening policy uses:
 - PSI below `0.10`: low
 - PSI from `0.10` through `0.25`: warning
 - PSI above `0.25`: high
+
+The final reusable CLI and notebook produced matching results:
+- Median PSI: `0.1686`
+- Maximum PSI: `5.5061`
+- Features requiring investigation: `242`
+- Features with a large missing-rate shift: `52`
 
 These thresholds are investigation heuristics, not universal
 manufacturing limits.
@@ -472,6 +484,49 @@ The complete feature-level report is available at:
 ```text
 results/drift_report.csv
 ```
+
+## Reusable Drift Analysis
+
+Create the versioned development-reference artifact and the retained
+holdout window:
+
+```powershell
+python -m scripts.create_drift_reference
+```
+
+This command generates:
+
+```text
+artifacts/drift/secom_reference_v1.csv
+artifacts/drift/secom_reference_v1_metadata.json
+data/sample/secom_holdout_314.csv
+```
+
+Run the verified drift-analysis workflow:
+
+```powershell
+python -m src.drift_analysis `
+    --reference-data artifacts/drift/secom_reference_v1.csv `
+    --reference-metadata artifacts/drift/secom_reference_v1_metadata.json `
+    --current-data data/sample/secom_holdout_314.csv `
+    --report-output results/drift_report_cli.csv `
+    --summary-output results/drift_summary.json
+```
+
+The workflow verifies:
+
+- Reference-file SHA-256 integrity
+- Reference and model-version compatibility
+- Feature count, schema, and column order
+- Current-window schema and column order
+- PSI configuration from reference metadata
+- Drift-report and summary output generation
+
+A high PSI value creates an investigation signal. It does not represent
+a technical execution failure and does not trigger automatic retraining.
+
+Generated reference and current-window CSV files are excluded from Git
+because they can be reproduced from the public raw dataset.
 
 ## Limitations
 
